@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kai-runtime"
+version = "0.1.0"
+description = "KAI Runtime – High-performance LLM inference on Intel hardware"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "transformers>=4.40.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+kai = "kai.tools.inference:main"
+kai-bench = "kai.benchmark.bench:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["kai*"]

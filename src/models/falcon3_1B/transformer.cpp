@@ -1,0 +1,211 @@
+#include "transformer.hpp"
+
+#include "components/config/batch.hpp"
+#include "components/config/model_config.hpp"
+#include "components/embedding/token_embedding.hpp"
+#include "components/lm_head/lm_head.hpp"
+#include "components/lm_head/weights.hpp"
+#include "components/rms/rms_norm.hpp"
+#include "components/shared_storage/buffer.hpp"
+#include "core/error/error.hpp"
+#include "core/error/error_utils.hpp"
+#include "core/matrices/basic/matrix.hpp"
+#include "core/matrices/matrix_details.hpp"
+#include "core/matrices/tiled/matrix.hpp"
+#include "core/utils/logger.hpp"
+#include "decoder.hpp"
+#include "hf_weights.hpp"
+#include "optimizer/utils.hpp"
+#include <cstddef>
+#include <expected>
+#include <iterator>
+#include <memory>
+#include <print>
+#include <utility>
+#include <vector>
+
+namespace model {
+    namespace falcon3 {
+        auto transformer::construct(
+            configs::model_config& model_config,
+            model::falcon3::hf_weights hf_wts) noexcept
+            -> std::expected<transformer, status::error>
+        {
+            auto io_buffer = buffer::io_buffer::construct();
+            if (auto err = status::check_error(io_buffer)) { return err->propagate(); }
+            auto io_buffer_shared = std::make_shared<buffer::io_buffer>(std::move(*io_buffer));
+
+            auto embed_matrix = std::move(hf_wts.token_embedding.value());
+            auto embed_tile   = tiled::row_row_major_numa_bf16::construct_from(
+                embed_matrix,
+                embed_matrix.rows(),
+                embed_matrix.cols());
+            auto embed_block = component::token_embed::construct(
+                std::move(*embed_tile));
+
+            auto gqa_buffer = buffer::gqa_buffer::construct(model_config);
+            if (auto err = status::check_error(gqa_buffer)) { return err->propagate(); }
+            auto gqa_buffer_shared =
+                std::make_shared<buffer::gqa_buffer>(std::move(*gqa_buffer));
+
+            auto ffn_storage = buffer::ffn_buffer::construct(model_config);
+            if (auto err = status::check_error(ffn_storage)) { return err->propagate(); }
+            auto ffn_buffer_shared =
+                std::make_shared<buffer::ffn_buffer>(std::move(*ffn_storage));
+
+            std::vector<model::falcon3::decoder> decoders;
+            decoders.reserve(model_config.num_blocks());
+
+            {
+                // loading decoder parallely
+                std::vector<std::vector<falcon3::decoder>> decoder_layers(
+                    model_config.num_blocks());
+                // #pragma omp parallel for schedule(static)
+                for (std::size_t i = 0; i < model_config.num_blocks(); ++i)
+                {
+                    decoder_layers.at(i).emplace_back(
+                        decoder::construct(
+                            model_config,
+                            gqa_buffer_shared,
+                            ffn_buffer_shared,
+                            io_buffer_shared,
+                            hf_wts.decoders.at(i).value()));
+                }
+
+                for (auto& layer : decoder_layers)
+                {
+                    decoders.insert(
+                        decoders.end(),
+                        std::make_move_iterator(layer.begin()),
+                        std::make_move_iterator(layer.end()));
+                }
+            }
+
+            auto final_rms_block = component::rms_norm::construct(
+                model_config,
+                std::move(hf_wts.final_rmsnorm.value()));
+
+            auto lm_buffer = buffer::lm_head_buffer::construct(model_config);
+            if (auto err = status::check_error(lm_buffer)) { return err->propagate(); }
+            auto lm_wts = weights::lm_head_weights::construct(hf_wts.lm_head.value());
+            auto lmhead =
+                component::lm_head::construct(std::move(lm_wts.value()), std::move(*lm_buffer));
+
+            auto t = transformer(
+                model_config.clone(),
+                std::move(decoders),
+                std::move(*embed_block),
+                std::move(final_rms_block),
+                std::move(*lmhead),
+                std::move(io_buffer_shared));
+
+            return t;
+        }
+
+        auto transformer::forward(const std::vector<size_t>& tokens, configs::batch_config& batch) noexcept
+            -> std::size_t
+        {
+
+            auto embed_out = m_embedding.apply(tokens, m_io_buffer_shared->buffer1);
+
+            for (auto& dec : m_decoders) { auto dec_output = dec.forward_parallel(batch); }
+
+            m_final_rms.forward_parallel(
+                m_io_buffer_shared->buffer1,
+                m_io_buffer_shared->buffer1,
+                batch);
+
+            auto res_lm =
+                m_lm_head.forward_parallel(m_io_buffer_shared->buffer1, tokens.size());
+
+            return res_lm.value();
+        }
+
+        auto transformer::forward_next(const size_t token_id, configs::batch_config& batch) noexcept
+            -> std::size_t
+        {
+            auto embed_out = m_embedding.apply(token_id, m_io_buffer_shared->buffer1[0]);
+
+            for (auto& dec : m_decoders) { auto dec_output = dec.forward_next(batch); }
+
+            m_final_rms.forward_next_parallel(
+                m_io_buffer_shared->buffer1[0],
+                m_io_buffer_shared->buffer1[0]);
+
+            auto res_lm = m_lm_head.forward_next_parallel(m_io_buffer_shared->buffer1);
+
+            return res_lm.value();
+        }
+
+        auto transformer::is_eos(const std::size_t token_id) -> bool
+        {
+            return m_config.eos_ids().contains(token_id);
+        }
+
+        void transformer::reset()
+        {
+            m_inference_in_progress = false;
+            if (auto first_error =
+                    status::check_error((*m_io_buffer_shared).reset(), m_decoders[0].reset()))
+            {
+                std::println("{}", first_error->message());
+            }
+            for (auto& decoder : m_decoders)
+            {
+                if (auto first_error = status::check_error(decoder.reset_kv_cache()))
+                {
+                    std::println("{}", first_error->message());
+                }
+            }
+
+            std::println("Buffers reset!");
+        }
+
+        auto transformer::get_logits(
+            const std::vector<std::size_t>& tokens,
+            configs::batch_config& batch) noexcept -> basic::matrix<float, row_major>
+        {
+            return *basic::matrix<float, row_major>::construct(1, 1);
+        }
+
+        auto transformer::validate_input_size(const std::vector<std::size_t>& token_ids) const -> bool
+        {
+            auto buffer_sz = get_env_size("KAI_BUFFER_IN_SZ", 128);
+
+            if (token_ids.size() > *buffer_sz)
+            {
+                LOG_ERROR("Prompt size {} exceeds limit {}", token_ids.size(), *buffer_sz);
+
+                return false;
+            }
+
+            return true;
+        }
+
+        auto transformer::validate_kv_cache(std::size_t prompt_size, std::size_t requested_max_length) const
+            -> std::size_t
+        {
+            auto kv_cache_sz = get_env_size("KAI_CACHE_KV_SZ", 2048);
+
+            const auto total_tokens = prompt_size + requested_max_length;
+
+            std::size_t effective_max_length = requested_max_length;
+
+            if (total_tokens > *kv_cache_sz)
+            {
+                effective_max_length = *kv_cache_sz - prompt_size;
+
+                LOG_WARN(
+                    "Requested {} total tokens ({} prompt + {} generation), "
+                    "limit is {}. Clamping generation to {}",
+                    total_tokens,
+                    prompt_size,
+                    requested_max_length,
+                    *kv_cache_sz,
+                    effective_max_length);
+            }
+
+            return effective_max_length;
+        }
+    } // namespace falcon3
+} // namespace model
