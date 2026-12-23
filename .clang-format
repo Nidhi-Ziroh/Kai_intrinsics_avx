@@ -1,0 +1,93 @@
+BasedOnStyle: LLVM
+ColumnLimit: 100
+IndentWidth: 4
+TabWidth: 4
+
+Language: Cpp
+Standard: Latest
+
+AccessModifierOffset: -4
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveDeclarations: None
+AlignConsecutiveMacros: Consecutive
+AlignConsecutiveShortCaseStatements:
+  Enabled: true
+
+AlignAfterOpenBracket: AlwaysBreak #BlockIndent
+
+AlignArrayOfStructures: Right
+
+BinPackArguments: false
+AllowAllArgumentsOnNextLine: false
+
+BinPackParameters: false
+BreakFunctionDefinitionParameters: false
+AllowAllParametersOfDeclarationOnNextLine: false
+
+AllowShortBlocksOnASingleLine: Always
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortLambdasOnASingleLine: Empty
+AllowShortNamespacesOnASingleLine: true
+LambdaBodyIndentation: Signature #OuterScope
+
+BreakInheritanceList: BeforeColon
+BreakConstructorInitializers: BeforeColon
+
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: true
+  AfterStruct: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterExternBlock: false
+  AfterFunction: true
+  AfterNamespace: false
+  AfterUnion: true
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: true
+  SplitEmptyFunction: true
+  SplitEmptyNamespace : false
+  SplitEmptyRecord: true
+
+BreakAfterAttributes: Leave
+BreakTemplateDeclarations: Yes
+# BreakBeforeTemplateCloser: true
+
+Cpp11BracedListStyle: false
+
+FixNamespaceComments: true
+
+IndentAccessModifiers: false
+IndentExternBlock: Indent
+IndentPPDirectives: BeforeHash
+IndentRequiresClause: true
+
+MaxEmptyLinesToKeep: 1
+
+NamespaceIndentation: All
+
+PackConstructorInitializers: NextLineOnly
+
+RemoveEmptyLinesInUnwrappedLines: true
+# SeparateDefinitionBlocks: Always
+
+ShortNamespaceLines: 50
+
+SpaceBeforeCtorInitializerColon: true
+SpaceBeforeInheritanceColon: true
+
+SpaceBeforeParens: Custom
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterFunctionDeclarationName: false
+  AfterFunctionDefinitionName: false
+  AfterOverloadedOperator: false
+  AfterPlacementOperator: false
+  BeforeNonEmptyParentheses: false

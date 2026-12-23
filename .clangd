@@ -1,0 +1,81 @@
+CompileFlags:
+  Add:
+    - -xc++
+    - -std=c++2c
+    - -Wall
+    - -Wextra
+    - -Wunused
+    - -Wconversion
+    - -Wpedantic
+    - -Wunused-variable
+    - -fcolor-diagnostics
+    - -I/usr/lib/llvm-21/lib/clang/21/include
+    - -I/opt/intel/oneapi/compiler/2025.2/opt/compiler/include
+    - -fiopenmp
+    - -mamx-bf16
+    - -mavx512f
+    - -mavx512bf16
+    - -mavx512fp16
+    - -mamx-tile
+    - -mamx-int8
+    - -march=native
+  Remove: 
+    - -mabi
+    # - -fiopenmp
+    # - -qopenmp
+
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
+  ClangTidy:
+    FastCheckFilter: None
+    Add:
+      - performance*
+      - readability*
+      - modernize*
+      - bugprone*
+      - cppcoreguidelines*
+      - cert*
+      - hicpp*
+      - misc*
+    Remove:
+      - modernize-concat-nested-namespaces
+      # - modernize-avoid-c-arrays
+      - modernize-use-nodiscard
+      - readability-identifier-length
+      - readability-magic-numbers
+      - readability-convert-member-functions-to-static
+      - readability-redundant-access-specifiers
+      - readability-suspicious-call-argument
+      - hicpp-explicit-conversions
+      - hicpp-avoid-c-arrays
+      # - readability-convert-member-functions-to-static
+      # - readability-qualified-auto
+      - bugprone-easily-swappable-parameters
+      - bugprone-unused-return-value
+      # - hicpp-avoid-c-arrays
+      - cert-err33-c
+      - cert-msc32-c
+      - cert-msc51-cpp
+      - cppcoreguidelines-avoid-c-arrays
+      # - cppcoreguidelines-init-variables
+      - cppcoreguidelines-pro-bounds-constant-array-index
+      - cppcoreguidelines-avoid-magic-numbers
+      # - cppcoreguidelines-pro-bounds-array-to-pointer-decay
+      - cppcoreguidelines-owning-memory
+      - cppcoreguidelines-pro-bounds-pointer-arithmetic
+      - cppcoreguidelines-non-private-member-variables-in-classes
+      - cppcoreguidelines-avoid-non-const-global-variables
+      - misc-no-recursion
+      # - misc-unused-alias-decls
+      - misc-non-private-member-variables-in-classes
+
+InlayHints:
+  BlockEnd: true
+  Designators: false
+  Enabled: false
+  ParameterNames: false
+  DeducedTypes: false
+
+Hover:
+  ShowAKA: Yes
